@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sharmistha Palui — Gamified Resume</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        :root {
+            --bg-color: #f7f7f7;
+            --text-color: #535353;
+            --pixel-size: 4px;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Press Start 2P', cursive;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            image-rendering: pixelated;
+        }
+
+        #game-container {
+            position: relative;
+            width: 800px;
+            height: 400px;
+            background-color: #fff;
+            border-bottom: 2px solid #535353;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+
+        canvas {
+            display: block;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.8);
+            pointer-events: auto;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        h1 { font-size: 24px; margin-bottom: 20px; text-align: center; }
+        p { font-size: 12px; margin-bottom: 10px; line-height: 1.6; text-align: center; }
+        .btn {
+            background: #535353;
+            color: #fff;
+            padding: 15px 25px;
+            border: none;
+            cursor: pointer;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 14px;
+            margin-top: 20px;
+        }
+        .btn:hover { background: #333; }
+
+        #instructions {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            font-size: 8px;
+            color: #888;
+        }
+
+        #score-board {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            font-size: 14px;
+            text-align: right;
+        }
+
+        #notification {
+            position: absolute;
+            bottom: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.7);
+            color: #fff;
+            padding: 10px 20px;
+            font-size: 10px;
+            border-radius: 4px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            max-width: 80%;
+            text-align: center;
+        }
+
+        #content-popup {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            border: 4px solid #535353;
+            padding: 20px;
+            width: 60%;
+            z-index: 100;
+            display: none;
+            pointer-events: auto;
+        }
+
+        #content-popup h2 { font-size: 14px; margin-top: 0; color: #333; }
+        #content-popup p { font-size: 10px; text-align: left; margin-bottom: 15px; }
+        #content-popup .close-btn {
+            font-size: 10px;
+            color: #535353;
+            text-decoration: underline;
+            cursor: pointer;
+            display: block;
+            text-align: right;
+        }
+
+        /* End Screen specific */
+        #end-screen h2 { font-size: 18px; color: #d9534f; }
+        .contact-info { margin-top: 20px; font-size: 8px; line-height: 2; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="ui-layer">
+        <div id="start-screen" class="screen">
+            <h1>SHARMISTHA PALUI</h1>
+            <p>Senior Customer Support Associate</p>
+            <p style="font-size: 8px; color: #888;">Voice of the Customer. Engine of the Process.</p>
+            <button class="btn" onclick="startGame()">PRESS SPACE TO START</button>
+            <p style="font-size: 8px; margin-top: 20px;">Use SPACE or UP to Jump</p>
+        </div>
+
+        <div id="end-screen" class="screen hidden">
+            <h2>MISSION ACCOMPLISHED</h2>
+            <p id="final-score">XP: 0</p>
+            <div class="contact-info">
+                <p>Email: rebapalui@gmail.com</p>
+                <p>LinkedIn: linkedin.com/in/sharmisthapalui</p>
+                <p>Location: Howrah, West Bengal</p>
+            </div>
+            <button class="btn" onclick="location.reload()">REPLAY</button>
+        </div>
+
+        <div id="score-board">
+            XP: <span id="score">0</span><br>
+            HI: <span id="high-score">0</span>
+        </div>
+
+        <div id="notification"></div>
+
+        <div id="content-popup">
+            <h2 id="popup-title">Checkpoint</h2>
+            <p id="popup-text">Details go here...</p>
+            <span class="close-btn" onclick="closePopup()">[PRESS SPACE TO CONTINUE]</span>
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreElement = document.getElementById('score');
+    const highScoreElement = document.getElementById('high-score');
+    const notification = document.getElementById('notification');
+    const popup = document.getElementById('content-popup');
+    const popupTitle = document.getElementById('popup-title');
+    const popupText = document.getElementById('popup-text');
+
+    // Canvas sizing
+    canvas.width = 800;
+    canvas.height = 400;
+
+    // Game Constants
+    const GRAVITY = 0.6;
+    const JUMP_FORCE = -12;
+    const GROUND_Y = 350;
+    const INITIAL_SPEED = 5;
+    const SPEED_INCREMENT = 0.001;
+
+    // Game State
+    let gameActive = false;
+    let isPaused = false;
+    let score = 0;
+    let highScore = localStorage.getItem('dinoHighScore') || 0;
+    highScoreElement.innerText = highScore;
+    let gameSpeed = INITIAL_SPEED;
+    let frameCount = 0;
+
+    // Entities
+    let player;
+    let obstacles = [];
+    let clouds = [];
+    let particles = [];
+    let checkpoints = [];
+    let stars = [];
+
+    class Star {
+        constructor() {
+            this.x = canvas.width + Math.random() * 200;
+            this.y = 50 + Math.random() * 150;
+            this.size = 10;
+            this.collected = false;
+        }
+        draw() {
+            if (this.collected) return;
+            ctx.fillStyle = '#f0ad4e';
+            ctx.fillRect(this.x, this.y, this.size, this.size);
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(this.x + 2, this.y + 2, 3, 3);
+        }
+        update() {
+            this.x -= gameSpeed;
+        }
+    }
+
+    class Cloud {
+        constructor() {
+            this.x = canvas.width + Math.random() * 100;
+            this.y = 50 + Math.random() * 100;
+            this.width = 40 + Math.random() * 40;
+            this.speed = 0.5 + Math.random() * 0.5;
+        }
+        draw() {
+            ctx.fillStyle = '#eee';
+            ctx.fillRect(this.x, this.y, this.width, 10);
+            ctx.fillRect(this.x + 10, this.y - 10, this.width - 20, 10);
+        }
+        update() {
+            this.x -= this.speed;
+        }
+    }
+
+    // Content Data
+    const resumeData = [
+        { type: 'milestone', title: 'AMAZON (2022-2024)', text: 'Senior Customer Support Associate. Managed 100+ daily interactions with 90%+ resolution rate. Achieved 50% AHT reduction.', triggerScore: 500 },
+        { type: 'skill', title: 'SYSTEMS THINKER', text: 'Sees workflows as machines — always looking for the stuck gear.', triggerScore: 1000 },
+        { type: 'milestone', title: 'ULTRAHUMAN (2024)', text: 'CX Specialist for health-tech wearables. Synthesised user friction into product feedback.', triggerScore: 1500 },
+        { type: 'skill', title: 'DETAIL-LED', text: 'Accuracy at volume, not in spite of it.', triggerScore: 2000 },
+        { type: 'milestone', title: 'CLUB FEAST (2024-2025)', text: 'City Operations Analyst. Monitored real-time delivery KPIs and resolved live service failures.', triggerScore: 2500 },
+        { type: 'achievement', title: 'BEST ACHIEVER AWARD', text: 'Q2 2023 at Amazon. Recognized for 50% AHT reduction methodology.', triggerScore: 3000 },
+        { type: 'skill', title: 'DATA LITERATE', text: 'IIM-B Analytics background. Brings structured thinking to customer insight.', triggerScore: 3500 }
+    ];
+    let contentIndex = 0;
+
+    class Player {
+        constructor() {
+            this.width = 40;
+            this.height = 40;
+            this.x = 50;
+            this.y = GROUND_Y - this.height;
+            this.vy = 0;
+            this.isJumping = false;
+            this.color = '#535353';
+        }
+
+        draw() {
+            ctx.fillStyle = this.color;
+            // Simple Pixel Dino Shape
+            ctx.fillRect(this.x, this.y, this.width, this.height);
+            // Eye
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(this.x + 25, this.y + 10, 5, 5);
+        }
+
+        update() {
+            if (this.isJumping) {
+                this.vy += GRAVITY;
+                this.y += this.vy;
+            }
+
+            if (this.y >= GROUND_Y - this.height) {
+                this.y = GROUND_Y - this.height;
+                this.vy = 0;
+                this.isJumping = false;
+            }
+        }
+
+        jump() {
+            if (!this.isJumping) {
+                this.vy = JUMP_FORCE;
+                this.isJumping = true;
+            }
+        }
+    }
+
+    class Obstacle {
+        constructor(type) {
+            this.width = 20 + Math.random() * 20;
+            this.height = 30 + Math.random() * 30;
+            this.x = canvas.width;
+            this.y = GROUND_Y - this.height;
+            this.type = type; // 'cactus' or 'challenge'
+            this.label = type === 'challenge' ? 'LOW CTR' : '';
+        }
+
+        draw() {
+            ctx.fillStyle = '#535353';
+            ctx.fillRect(this.x, this.y, this.width, this.height);
+            
+            if (this.type === 'challenge') {
+                ctx.font = '8px "Press Start 2P"';
+                ctx.fillText(this.label, this.x - 10, this.y - 10);
+            }
+        }
+
+        update() {
+            this.x -= gameSpeed;
+        }
+    }
+
+    class Checkpoint {
+        constructor(data) {
+            this.x = canvas.width;
+            this.y = GROUND_Y - 80;
+            this.width = 10;
+            this.height = 80;
+            this.data = data;
+            this.passed = false;
+        }
+
+        draw() {
+            ctx.fillStyle = '#d9534f';
+            ctx.fillRect(this.x, this.y, this.width, this.height);
+            ctx.fillStyle = '#535353';
+            ctx.font = '10px "Press Start 2P"';
+            ctx.fillText("MILESTONE", this.x - 30, this.y - 10);
+        }
+
+        update() {
+            this.x -= gameSpeed;
+            
+            if (!this.passed && this.x < player.x) {
+                this.passed = true;
+                showPopup(this.data);
+            }
+        }
+    }
+
+    function startGame() {
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('end-screen').classList.add('hidden');
+        gameActive = true;
+        player = new Player();
+        obstacles = [];
+        checkpoints = [];
+        clouds = [];
+        stars = [];
+        score = 0;
+        gameSpeed = INITIAL_SPEED;
+        contentIndex = 0;
+        frameCount = 0;
+        animate();
+    }
+
+    function showPopup(data) {
+        isPaused = true;
+        popupTitle.innerText = data.title;
+        popupText.innerText = data.text;
+        popup.style.display = 'block';
+    }
+
+    function closePopup() {
+        isPaused = false;
+        popup.style.display = 'none';
+        // Add some XP for passing milestone
+        score += 100;
+    }
+
+    function gameOver() {
+        gameActive = false;
+        document.getElementById('end-screen').classList.remove('hidden');
+        document.getElementById('final-score').innerText = `TOTAL XP: ${Math.floor(score)}`;
+        
+        if (score > highScore) {
+            highScore = Math.floor(score);
+            localStorage.setItem('dinoHighScore', highScore);
+            highScoreElement.innerText = highScore;
+        }
+    }
+
+    function spawnEntities() {
+        if (frameCount % 120 === 0) {
+            const type = Math.random() > 0.7 ? 'challenge' : 'cactus';
+            obstacles.push(new Obstacle(type));
+        }
+
+        if (frameCount % 200 === 0) {
+            clouds.push(new Cloud());
+        }
+
+        if (frameCount % 150 === 0) {
+            stars.push(new Star());
+        }
+
+        // Spawn resume content
+        if (contentIndex < resumeData.length && score >= (contentIndex + 1) * 800) {
+            checkpoints.push(new Checkpoint(resumeData[contentIndex]));
+            contentIndex++;
+        }
+    }
+
+    function handleInput(e) {
+        if (e.code === 'Space' || e.code === 'ArrowUp') {
+            if (!gameActive) {
+                // startGame(); // Handled by button
+            } else if (isPaused) {
+                closePopup();
+            } else {
+                player.jump();
+            }
+        }
+    }
+
+    window.addEventListener('keydown', handleInput);
+
+    function animate() {
+        if (!gameActive) return;
+        
+        if (!isPaused) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw Ground
+            ctx.strokeStyle = '#535353';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, GROUND_Y);
+            ctx.lineTo(canvas.width, GROUND_Y);
+            ctx.stroke();
+
+            // Update & Draw Background
+            clouds.forEach((cloud, index) => {
+                cloud.update();
+                cloud.draw();
+                if (cloud.x + cloud.width < 0) clouds.splice(index, 1);
+            });
+
+            // Update & Draw Entities
+            player.update();
+            player.draw();
+
+            spawnEntities();
+
+            stars.forEach((star, index) => {
+                star.update();
+                star.draw();
+                
+                if (!star.collected && 
+                    player.x < star.x + star.size &&
+                    player.x + player.width > star.x &&
+                    player.y < star.y + star.size &&
+                    player.y + player.height > star.y) {
+                    star.collected = true;
+                    score += 50;
+                    showNotification("+50 XP: Skill Unlocked!");
+                }
+                
+                if (star.x + star.size < 0) stars.splice(index, 1);
+            });
+
+            obstacles.forEach((obs, index) => {
+                obs.update();
+                obs.draw();
+
+                // Collision Detection
+                if (
+                    player.x < obs.x + obs.width &&
+                    player.x + player.width > obs.x &&
+                    player.y < obs.y + obs.height &&
+                    player.y + player.height > obs.y
+                ) {
+                    gameOver();
+                }
+
+                if (obs.x + obs.width < 0) {
+                    obstacles.splice(index, 1);
+                }
+            });
+
+            checkpoints.forEach((cp, index) => {
+                cp.update();
+                cp.draw();
+                if (cp.x + cp.width < 0) {
+                    checkpoints.splice(index, 1);
+                }
+            });
+
+            // Update Score
+            score += 0.2;
+            scoreElement.innerText = Math.floor(score);
+            gameSpeed += SPEED_INCREMENT;
+            frameCount++;
+        }
+
+        requestAnimationFrame(animate);
+    }
+
+    function showNotification(text) {
+        notification.innerText = text;
+        notification.style.opacity = 1;
+        setTimeout(() => {
+            notification.style.opacity = 0;
+        }, 2000);
+    }
+
+</script>
+
+</body>
+</html>
